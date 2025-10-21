@@ -18,13 +18,13 @@ async def main():
     async with IPSClient("your_email@example.com", "your_password") as client:
         # Get all controllers
         controllers = await client.get_controllers()
-        
+
         for controller in controllers:
             print(f"Controller: {controller.name}")
             print(f"  pH: {controller.current_reading.ph}")
             print(f"  ORP: {controller.current_reading.orp} mV")
             print(f"  Status: {controller.status}")
-            
+
             # Get detailed reading
             detail = await client.get_controller_detail(controller.controller_id)
             print(f"  pH Setpoint: {detail.ph_setpoint}")
