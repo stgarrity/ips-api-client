@@ -112,6 +112,18 @@ def parse_int(value: str) -> Optional[int]:
         return None
 
 
+def extract_first_number(value: str) -> Optional[str]:
+    """Extract the first numeric token from a string."""
+    if not value or not value.strip():
+        return None
+
+    match = re.search(r'([0-9]+(?:\.[0-9]+)?)', value)
+    if not match:
+        return None
+
+    return match.group(1)
+
+
 def extract_status_from_icon(img_src: str) -> str:
     """Extract status from icon filename.
 
@@ -245,15 +257,17 @@ def parse_device_detail(html: str) -> PoolReading:
     temp_elem = soup.find('span', id='lblTempValue')
     ph_state_elem = soup.find('span', id='lblpHState')
     ph_setpoint_elem = soup.find('span', id='lblphSetpoint')
+    orp_setpoint_elem = soup.find('span', id='lblorpSetpoint')
     timestamp_elem = soup.find('span', id='lblLastReading')
 
-    # Extract pH setpoint from text like "Setpoint: 7.3"
-    ph_setpoint = None
-    if ph_setpoint_elem:
-        setpoint_text = ph_setpoint_elem.get_text()
-        match = re.search(r'([0-9.]+)', setpoint_text)
-        if match:
-            ph_setpoint = parse_float(match.group(1))
+    ph_setpoint = parse_float(
+        extract_first_number(ph_setpoint_elem.get_text() if ph_setpoint_elem else '')
+        or ''
+    )
+    orp_setpoint = parse_int(
+        extract_first_number(orp_setpoint_elem.get_text() if orp_setpoint_elem else '')
+        or ''
+    )
 
     reading = PoolReading(
         ph=parse_float(ph_elem.get_text() if ph_elem else ''),
@@ -261,6 +275,7 @@ def parse_device_detail(html: str) -> PoolReading:
         temperature=parse_float(temp_elem.get_text() if temp_elem else ''),
         ph_state=ph_state_elem.get_text(strip=True) if ph_state_elem else None,
         ph_setpoint=ph_setpoint,
+        orp_setpoint=orp_setpoint,
         timestamp=parse_datetime(timestamp_elem.get_text() if timestamp_elem else ''),
     )
 

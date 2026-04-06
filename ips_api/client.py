@@ -213,7 +213,13 @@ class IPSClient:
                 raise SessionExpiredError("Session has expired")
 
             reading = parse_device_detail(html)
-            _LOGGER.debug(f"Retrieved reading: pH={reading.ph}, ORP={reading.orp}")
+            _LOGGER.debug(
+                "Retrieved reading: pH=%s, ORP=%s, pH setpoint=%s, ORP setpoint=%s",
+                reading.ph,
+                reading.orp,
+                reading.ph_setpoint,
+                reading.orp_setpoint,
+            )
 
             return reading
 

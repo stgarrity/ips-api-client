@@ -68,6 +68,7 @@ async def main():
             print(f"      Temperature: {detail.temperature}")
             print(f"      pH State: {detail.ph_state}")
             print(f"      pH Setpoint: {detail.ph_setpoint}")
+            print(f"      ORP Setpoint: {detail.orp_setpoint}")
             print(f"      Timestamp: {detail.timestamp}")
 
         print("\n" + "=" * 80)

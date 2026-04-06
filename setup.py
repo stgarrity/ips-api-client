@@ -5,7 +5,7 @@ with open("README.md", "r", encoding="utf-8") as fh:
 
 setup(
     name="ips-api-client",
-    version="0.1.0",
+    version="0.1.1",
     author="Steve Garrity",
     author_email="sgarrity@gmail.com",
     description="API client for IPS Controllers pool monitoring system",

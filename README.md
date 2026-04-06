@@ -28,6 +28,7 @@ async def main():
             # Get detailed reading
             detail = await client.get_controller_detail(controller.controller_id)
             print(f"  pH Setpoint: {detail.ph_setpoint}")
+            print(f"  ORP Setpoint: {detail.orp_setpoint}")
             print(f"  pH State: {detail.ph_state}")
 
 asyncio.run(main())
@@ -50,6 +51,7 @@ asyncio.run(main())
 - Controller status
 - Last reading timestamp
 - pH setpoint and state
+- ORP setpoint
 
 ## License
 
