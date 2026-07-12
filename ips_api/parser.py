@@ -124,6 +124,27 @@ def extract_first_number(value: str) -> Optional[str]:
     return match.group(1)
 
 
+def state_is_overfeed(state: Optional[str]) -> Optional[bool]:
+    """Determine if a live pH/ORP state string reports an overfeed lockout.
+
+    The controller state is a compound, dash/comma separated string (e.g.
+    "Normal - No Flow" or "Overfeed - No Flow"). When the unit exceeds its feed
+    limit it locks out dosing and adds an "Overfeed" token to this string.
+
+    Args:
+        state: Live state string from the detail page, or None.
+
+    Returns:
+        True if the state reports overfeed, False if the state is known and does
+        not report overfeed, or None if the state is missing/unknown.
+    """
+    if state is None or not state.strip():
+        return None
+
+    normalized = re.sub(r'\s+', '', state).lower()
+    return 'overfeed' in normalized
+
+
 def extract_status_from_icon(img_src: str) -> str:
     """Extract status from icon filename.
 
@@ -256,6 +277,7 @@ def parse_device_detail(html: str) -> PoolReading:
     orp_elem = soup.find('span', id='lblOrpNum')
     temp_elem = soup.find('span', id='lblTempValue')
     ph_state_elem = soup.find('span', id='lblpHState')
+    orp_state_elem = soup.find('span', id='lblorpState')
     ph_setpoint_elem = soup.find('span', id='lblphSetpoint')
     orp_setpoint_elem = soup.find('span', id='lblorpSetpoint')
     timestamp_elem = soup.find('span', id='lblLastReading')
@@ -269,13 +291,19 @@ def parse_device_detail(html: str) -> PoolReading:
         or ''
     )
 
+    ph_state = ph_state_elem.get_text(strip=True) if ph_state_elem else None
+    orp_state = orp_state_elem.get_text(strip=True) if orp_state_elem else None
+
     reading = PoolReading(
         ph=parse_float(ph_elem.get_text() if ph_elem else ''),
         orp=parse_int(orp_elem.get_text() if orp_elem else ''),
         temperature=parse_float(temp_elem.get_text() if temp_elem else ''),
-        ph_state=ph_state_elem.get_text(strip=True) if ph_state_elem else None,
+        ph_state=ph_state,
+        orp_state=orp_state,
         ph_setpoint=ph_setpoint,
         orp_setpoint=orp_setpoint,
+        ph_overfeed=state_is_overfeed(ph_state),
+        orp_overfeed=state_is_overfeed(orp_state),
         timestamp=parse_datetime(timestamp_elem.get_text() if timestamp_elem else ''),
     )
 

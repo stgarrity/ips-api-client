@@ -1,0 +1,19 @@
+<!--
+  Sanitized DeviceDetail.aspx fixture (overfeed lockout on both channels).
+  An active overfeed cannot be forced on demand, so the "Overfeed" token is
+  injected into the pH/ORP state spans to exercise overfeed detection.
+-->
+<html>
+<body>
+  <div class="reading_ph"><span id="lblphNum">7.80</span></div>
+  <div class="reading_setpoint"><span id="lblphSetpoint">Setpoint: 7.3</span></div>
+  <div class="reading_state"><span id="lblpHState">Overfeed - No Flow</span></div>
+
+  <div class="reading_orp"><span id="lblOrpNum">690</span></div>
+  <div class="reading_setpoint"><span id="lblorpSetpoint">Setpoint: 740</span></div>
+  <div class="reading_state"><span id="lblorpState">Demand, Overfeed - No Flow</span></div>
+
+  <div class="reading_temp"><span id="lblTempValue">82</span></div>
+  <div class="reading_time"><span id="lblLastReading">10/21/2025 11:20:21 AM</span></div>
+</body>
+</html>

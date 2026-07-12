@@ -17,8 +17,14 @@ class PoolReading:
 
     # Additional details (from detail page)
     ph_state: Optional[str] = None
+    orp_state: Optional[str] = None
     ph_setpoint: Optional[float] = None
     orp_setpoint: Optional[int] = None
+
+    # Live overfeed lockout condition per channel.
+    # True = in overfeed, False = known not in overfeed, None = state unknown.
+    ph_overfeed: Optional[bool] = None
+    orp_overfeed: Optional[bool] = None
 
 
 @dataclass
