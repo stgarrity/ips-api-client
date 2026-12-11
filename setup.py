@@ -5,7 +5,7 @@ with open("README.md", "r", encoding="utf-8") as fh:
 
 setup(
     name="ips-api-client",
-    version="0.2.0",
+    version="0.3.0",
     author="Steve Garrity",
     author_email="sgarrity@gmail.com",
     description="API client for IPS Controllers pool monitoring system",
@@ -25,7 +25,7 @@ setup(
     ],
     python_requires=">=3.9",
     install_requires=[
-        "aiohttp>=3.8.0",
+        "aiohttp>=3.10.0",
         "beautifulsoup4>=4.11.0",
     ],
 )

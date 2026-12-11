@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-11
+
+### Changed
+- Support the redesigned IPS Controllers portal (late 2026). The old ASP.NET
+  `Login.aspx` / `MyDevices.aspx` / `DeviceDetail.aspx` pages are gone; the client
+  now logs in via the new `/login` form (Next.js server action, multipart post),
+  reads controllers from `/dashboard` and readings from `/devices/<id>`.
+- Controller IDs now use the portal's new format (e.g. `CON000001709`).
+- Expired sessions are detected by the redirect to `/login`.
+- Requires `aiohttp>=3.10`.
+
+### Removed
+- ASP.NET ViewState handling (`extract_viewstate_tokens`).
+
 ## [0.2.0] - 2026-07-11
 
 ### Added

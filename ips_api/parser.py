@@ -2,56 +2,24 @@
 
 import re
 from datetime import datetime
-from html.parser import HTMLParser
-from typing import Dict, List, Optional
+from typing import List, Optional
 
 from bs4 import BeautifulSoup
 
-from .const import STATUS_ICONS, STATUS_OFFLINE
+from .const import STATUS_COLORS, STATUS_OFFLINE
 from .exceptions import ParseError
 from .models import PoolController, PoolReading
 
-
-class ViewStateParser(HTMLParser):
-    """Parse ASP.NET ViewState tokens from HTML."""
-
-    def __init__(self):
-        super().__init__()
-        self.viewstate = None
-        self.viewstate_generator = None
-        self.event_validation = None
-
-    def handle_starttag(self, tag, attrs):
-        attrs_dict = dict(attrs)
-        if tag == 'input':
-            input_id = attrs_dict.get('id', '')
-            input_value = attrs_dict.get('value', '')
-
-            if input_id == '__VIEWSTATE':
-                self.viewstate = input_value
-            elif input_id == '__VIEWSTATEGENERATOR':
-                self.viewstate_generator = input_value
-            elif input_id == '__EVENTVALIDATION':
-                self.event_validation = input_value
+ACTION_FIELD_PREFIX = "$ACTION_ID_"
 
 
-def extract_viewstate_tokens(html: str) -> Dict[str, str]:
-    """Extract ASP.NET ViewState tokens from HTML.
-
-    Args:
-        html: HTML content
-
-    Returns:
-        Dictionary with __VIEWSTATE, __VIEWSTATEGENERATOR, __EVENTVALIDATION
-    """
-    parser = ViewStateParser()
-    parser.feed(html)
-
-    return {
-        '__VIEWSTATE': parser.viewstate,
-        '__VIEWSTATEGENERATOR': parser.viewstate_generator,
-        '__EVENTVALIDATION': parser.event_validation,
-    }
+def extract_login_action_field(html: str) -> Optional[str]:
+    """Return the name of the Next.js server-action field in the login form."""
+    soup = BeautifulSoup(html, 'html.parser')
+    for inp in soup.find_all('input', attrs={'name': True}):
+        if inp['name'].startswith(ACTION_FIELD_PREFIX):
+            return inp['name']
+    return None
 
 
 def parse_datetime(date_str: str) -> Optional[datetime]:
@@ -145,115 +113,61 @@ def state_is_overfeed(state: Optional[str]) -> Optional[bool]:
     return 'overfeed' in normalized
 
 
-def extract_status_from_icon(img_src: str) -> str:
-    """Extract status from icon filename.
+def _text(elem) -> str:
+    return elem.get_text(strip=True) if elem else ''
 
-    Args:
-        img_src: Image source path
 
-    Returns:
-        Status code
-    """
-    for icon_name, status in STATUS_ICONS.items():
-        if icon_name in img_src:
-            return status
-    return STATUS_OFFLINE
+def _testid_value(soup, testid: str) -> str:
+    """Return the <dd> text inside the element with the given data-testid."""
+    container = soup.find(attrs={'data-testid': testid})
+    if not container:
+        return ''
+    dd = container.find('dd')
+    return _text(dd if dd else container)
+
+
+def extract_status(elem) -> str:
+    """Map a status light element (data-status="green|red|yellow") to a status code."""
+    if not elem:
+        return STATUS_OFFLINE
+    light = elem if elem.has_attr('data-status') else elem.find(attrs={'data-status': True})
+    if not light:
+        return STATUS_OFFLINE
+    return STATUS_COLORS.get(light['data-status'].lower(), STATUS_OFFLINE)
 
 
 def parse_controllers_list(html: str) -> List[PoolController]:
-    """Parse list of controllers from MyDevices.aspx.
-
-    Args:
-        html: HTML content from MyDevices.aspx
-
-    Returns:
-        List of PoolController objects
-    """
+    """Parse the list of controllers from the /dashboard page."""
     soup = BeautifulSoup(html, 'html.parser')
     controllers = []
 
-    # Find all device links
-    device_links = soup.find_all('a', href=re.compile(r'DeviceDetail\.aspx\?Controller='))
-
-    for link in device_links:
-        try:
-            # Extract controller ID from URL
-            href = link.get('href', '')
-            match = re.search(r'Controller=([^&]+)', href)
-            if not match:
-                continue
-
-            controller_id = match.group(1)
-            name = link.get_text(strip=True)
-
-            # Find the parent container to get associated data
-            parent = link.find_parent('td')
-            if not parent:
-                parent = link.find_parent('div')
-
-            if not parent:
-                continue
-
-            # Look for status icon (sibling or nearby)
-            status_img = parent.find_next('img', src=re.compile(r'icon_.*_light\.png'))
-            status = STATUS_OFFLINE
-            if status_img:
-                status = extract_status_from_icon(status_img.get('src', ''))
-
-            # Look for data spans - they have specific IDs
-            # Pattern: dlLocations_ctl00_dlDevices_ctl01_lblDevicepH
-            parent_container = link.find_parent('tr') or link.find_parent(['table', 'div'], recursive=True)
-
-            ph_span = None
-            orp_span = None
-            ppm_span = None
-            temp_span = None
-            checked_span = None
-            alert_span = None
-
-            if parent_container:
-                # Find all spans in the container
-                spans = parent_container.find_all('span')
-                for span in spans:
-                    span_id = span.get('id', '')
-                    if 'lblDevicepH' in span_id:
-                        ph_span = span
-                    elif 'lblDeviceORP' in span_id:
-                        orp_span = span
-                    elif 'lblPPM' in span_id:
-                        ppm_span = span
-                    elif 'lblTemp' in span_id:
-                        temp_span = span
-                    elif 'lblDeviceChecked' in span_id:
-                        checked_span = span
-                    elif 'lblAlertReading' in span_id:
-                        alert_span = span
-
-            # Parse values
-            reading = PoolReading(
-                ph=parse_float(ph_span.get_text() if ph_span else ''),
-                orp=parse_int(orp_span.get_text() if orp_span else ''),
-                ppm=parse_float(ppm_span.get_text() if ppm_span else ''),
-                temperature=parse_float(temp_span.get_text() if temp_span else ''),
-            )
-
-            last_reading_time = parse_datetime(checked_span.get_text() if checked_span else '')
-            last_alert_time = parse_datetime(alert_span.get_text() if alert_span else '')
-
-            controller = PoolController(
-                controller_id=controller_id,
-                name=name,
-                status=status,
-                current_reading=reading,
-                last_reading_time=last_reading_time,
-                last_alert_time=last_alert_time,
-            )
-
-            controllers.append(controller)
-
-        except Exception as e:
-            # Skip controllers that fail to parse
+    for row in soup.select('tr[data-testid^="device-"]'):
+        link = row.find('a', attrs={'data-field': 'name'}, href=re.compile(r'^/devices/'))
+        if not link:
             continue
+
+        controller_id = link['href'].rsplit('/', 1)[-1]
+
+        def field(name):
+            return _text(row.find(attrs={'data-field': name}))
+
+        reading = PoolReading(
+            ph=parse_float(field('ph')),
+            orp=parse_int(field('orp')),
+            ppm=parse_float(field('ppm')),
+            temperature=parse_float(field('temp')),
+        )
+
+        controllers.append(
+            PoolController(
+                controller_id=controller_id,
+                name=link.get_text(strip=True),
+                status=extract_status(row),
+                current_reading=reading,
+                last_reading_time=parse_datetime(field('lastReading')),
+                last_alert_time=parse_datetime(field('lastAlert')),
+            )
+        )
 
     if not controllers:
         raise ParseError("No controllers found in HTML")
@@ -262,49 +176,30 @@ def parse_controllers_list(html: str) -> List[PoolController]:
 
 
 def parse_device_detail(html: str) -> PoolReading:
-    """Parse detailed readings from DeviceDetail.aspx.
-
-    Args:
-        html: HTML content from DeviceDetail.aspx
-
-    Returns:
-        PoolReading object with detailed information
-    """
+    """Parse detailed readings from a /devices/<id> page."""
     soup = BeautifulSoup(html, 'html.parser')
 
-    # Find specific labeled elements
-    ph_elem = soup.find('span', id='lblphNum')
-    orp_elem = soup.find('span', id='lblOrpNum')
-    temp_elem = soup.find('span', id='lblTempValue')
-    ph_state_elem = soup.find('span', id='lblpHState')
-    orp_state_elem = soup.find('span', id='lblorpState')
-    ph_setpoint_elem = soup.find('span', id='lblphSetpoint')
-    orp_setpoint_elem = soup.find('span', id='lblorpSetpoint')
-    timestamp_elem = soup.find('span', id='lblLastReading')
+    if not soup.find(attrs={'data-testid': 'summary'}):
+        raise ParseError("Device summary not found in HTML")
 
-    ph_setpoint = parse_float(
-        extract_first_number(ph_setpoint_elem.get_text() if ph_setpoint_elem else '')
-        or ''
-    )
-    orp_setpoint = parse_int(
-        extract_first_number(orp_setpoint_elem.get_text() if orp_setpoint_elem else '')
-        or ''
-    )
+    ph_state = _testid_value(soup, 'ph-state') or None
+    orp_state = _testid_value(soup, 'orp-state') or None
 
-    ph_state = ph_state_elem.get_text(strip=True) if ph_state_elem else None
-    orp_state = orp_state_elem.get_text(strip=True) if orp_state_elem else None
+    last_reading = soup.find(attrs={'data-testid': 'last-reading'})
+    timestamp_text = ''
+    if last_reading:
+        body = last_reading.find('div')
+        timestamp_text = _text(body)
 
-    reading = PoolReading(
-        ph=parse_float(ph_elem.get_text() if ph_elem else ''),
-        orp=parse_int(orp_elem.get_text() if orp_elem else ''),
-        temperature=parse_float(temp_elem.get_text() if temp_elem else ''),
+    return PoolReading(
+        ph=parse_float(_testid_value(soup, 'ph')),
+        orp=parse_int(_testid_value(soup, 'orp')),
+        temperature=parse_float(extract_first_number(_testid_value(soup, 'temp')) or ''),
         ph_state=ph_state,
         orp_state=orp_state,
-        ph_setpoint=ph_setpoint,
-        orp_setpoint=orp_setpoint,
+        ph_setpoint=parse_float(extract_first_number(_testid_value(soup, 'ph-setpoint')) or ''),
+        orp_setpoint=parse_int(extract_first_number(_testid_value(soup, 'orp-setpoint')) or ''),
         ph_overfeed=state_is_overfeed(ph_state),
         orp_overfeed=state_is_overfeed(orp_state),
-        timestamp=parse_datetime(timestamp_elem.get_text() if timestamp_elem else ''),
+        timestamp=parse_datetime(timestamp_text),
     )
-
-    return reading
